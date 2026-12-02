@@ -10,7 +10,9 @@ the screen has been unlocked, along with random animal photos and cheeky sayings
 - Timer "Bildschirm entsperrt seit" with a highscore for the longest unlocked time
 - Random photos of cats (default), dogs or capybaras, each with a saying; click, Space or Enter shows the next one
 - ASCII mode: animals drawn with text characters instead of photos
-- Pixel mode: pixel art animations on an LED bar (52 x 16, like the Ulanzi TC002 Pixbar), without sayings
+- Pixel mode: pixel art animations on an LED bar (52 x 16, like the Ulanzi TC002 Pixbar), without sayings; every
+  animal in its happy place: the cat on the roofs of a night city, the dog on a sunny meadow, the capybara in a
+  hot spring in the snow
 - History of the last 50 pictures and pixel scenes; a click shows one again
 - Settings: fullscreen, effects, dark mode, inverted colors, auto-reload
 - Settings, highscore and history are kept in the browser (`localStorage`)
@@ -78,8 +80,8 @@ A static page: no build step, no server of its own. The photos come from public 
 │  ┌─ pixels/ ───────────────────────────────────────────────────────────┐  │
 │  │                                                                     │  │
 │  │  ┌───────────────────────────┐   ┌───────────────────────────────┐  │  │
-│  │  │ display.js                │   │ city.js (one file per         │  │  │
-│  │  │ the LED bar on a <canvas> │   │ animation): city with a cat   │  │  │
+│  │  │ display.js                │   │ one file per scene:           │  │  │
+│  │  │ the LED bar on a <canvas> │   │ city.js, park.js, onsen.js    │  │  │
 │  │  └───────────────────────────┘   └───────────────────────────────┘  │  │
 │  │                                                                     │  │
 │  └─────────────────────────────────────────────────────────────────────┘  │
@@ -102,22 +104,25 @@ Open `index.html` in a browser. No server or install is needed. The settings dra
 1. Copy `animals/cat/` to `animals/<name>/`.
 2. In `animals/<name>/animal.js`, change the name in the paths and in `ANIMALS.<name>`, then adjust the labels and
    `randomPhoto()`.
-3. Write the sayings, phrases, highscore texts and ASCII art in the other files.
-4. Add `<script src="animals/<name>/animal.js"></script>` to `index.html`, before `app.js`.
+3. Draw its figure for the pixel mode in `pixel` and pick its scene there (the format is described in
+   `animals/cat/animal.js`).
+4. Write the sayings, phrases, highscore texts and ASCII art in the other files.
+5. Add `<script src="animals/<name>/animal.js"></script>` to `index.html`, before `app.js`.
 
 The new animal then shows up in the paw menu.
 
 ## Add a pixel animation
 
 1. Copy `pixels/city.js` to `pixels/<name>.js`.
-2. Register it as `PIXEL_ANIMATIONS.<name> = { name, create(frame, seed) }`. `create` returns a function that gets
-   the seconds since the start and draws one frame with `frame.set(x, y, [r, g, b])` (x 0..51, y 0..15) or
-   `frame.sprite(...)`.
+2. Register it as `PIXEL_ANIMATIONS.<name> = { name, create(frame, {seed, sprite}) }`, `sprite` being the selected
+   animal's figure. `create` returns a function that gets the seconds since the start and draws one frame with
+   `frame.set(x, y, [r, g, b])` (x 0..51, y 0..15) or `frame.sprite(...)`.
 3. Make the scene depend on the seed and the seconds only (random values via `PixelDisplay.hash(seed, ...)`): the
-   history keeps just animation and seed, and draws its preview from them.
+   history keeps just animation, seed and animal, and draws its preview from them.
 4. Add `<script src="pixels/<name>.js"></script>` to `index.html`, before `app.js`.
 
-A click on the LED bar starts a new scene: a random animation with a new seed.
+To make it an animal's scene, set `scene: "<name>"` in the animal's `pixel`. A click on the LED bar or the pixel
+button starts the scene again with a new seed.
 
 ## Deployment
 

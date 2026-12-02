@@ -22,6 +22,22 @@ ANIMALS.dog = {
         dark: "Die dunkle Seite des Wuffs.",
         historyEmpty: "Noch keine Hunde.",
     },
+    // Pixel mode: see animals/cat/animal.js. Runs over the meadow; wagging tail, floppy ear ("o"), long snout
+    pixel: {
+        scene: "park",
+        top: [
+            [".......##..", "#.....o#e##"],
+            ["#......##..", ".#....o#e##"],
+        ],
+        body: [".#####o##..", "..######..."],
+        steps: ["..#.#.#.#..", "...#...#..."],
+        jump: ".#......#..",
+        colors: [
+            {"#": [175, 105, 50], o: [105, 55, 25], e: [10, 10, 10]},    // brown
+            {"#": [235, 175, 85], o: [165, 105, 40], e: [10, 10, 10]},   // golden
+            {"#": [235, 230, 220], o: [150, 95, 55], e: [10, 10, 10]},   // white with brown ears
+        ],
+    },
     // dog.ceo answers { message: <image url>, status: "success" }; no ids, no thumbnails (style.css scales the image down)
     async randomPhoto() {
         try {

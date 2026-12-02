@@ -108,6 +108,8 @@ const pixelBar = $(".pixelbar");
 // Pixel mode: the LED bar (pixels/display.js) and its animations (pixels/*.js)
 const pixelAnimations = globalThis.PIXEL_ANIMATIONS ?? {};
 const pixelDisplay = globalThis.PixelDisplay && new PixelDisplay($(".pixelbar canvas"));
+// the scene of a pixel entry: its seed and its animal's figure (the cat's, if the animal has none)
+const pixelScene = entry => ({seed: entry.seed, sprite: animals[entry.animal]?.pixel ?? animals[DEFAULT_ANIMAL].pixel});
 const openAnimalsButton = $("#open-animals");
 
 // The registered animals (animals/*/animal.js); the default is always the cat
@@ -123,7 +125,7 @@ let reloadTimeout;
 let showCount = 0;           // detects outdated cataas answers after a quick second click
 
 // Shown pictures, newest first: { kind: "photo", animal, src, thumb?, saying } or { kind: "ascii", animal, art, saying }
-// or { kind: "pixel", animal, animation, seed, saying: "" } (pixel scenes have no saying; animation and seed make the scene)
+// or { kind: "pixel", animal, animation, seed, saying: "" } (pixel scenes have no saying; animation, seed and animal make the scene)
 let shownEntries = [];
 let currentEntry;
 let pendingEntry;            // shown after a mode switch instead of a new random cat
@@ -269,7 +271,10 @@ function startSway() {
 async function newEntry() {
     const name = currentAnimal();
     if (currentMode() === "pixel") {
-        return {kind: "pixel", animal: name, animation: pick(Object.keys(pixelAnimations)), seed: Math.floor(Math.random() * 2 ** 31), saying: ""};
+        // the animal's own scene, or any one if it has none
+        const own = animal().pixel?.scene;
+        const animation = pixelAnimations[own] ? own : pick(Object.keys(pixelAnimations));
+        return {kind: "pixel", animal: name, animation, seed: Math.floor(Math.random() * 2 ** 31), saying: ""};
     }
     const saying = randomSaying();
     if (isAscii()) return {kind: "ascii", animal: name, art: sideBySide(pickDistinct(texts[name].arts, pick([1, 2, 2, 3]))), saying};
@@ -282,7 +287,7 @@ function show(entry) {
     document.body.classList.toggle("comic", /comic sans/i.test(entry.saying));
     // the saying leans to the left or to the right, differently for every cat
     saying.parentElement.style.setProperty("--tilt", `${randomSigned(1.5, 2.5)}deg`);
-    if (entry.kind === "pixel") pixelDisplay.start(pixelAnimations[entry.animation], entry.seed);
+    if (entry.kind === "pixel") pixelDisplay.start(pixelAnimations[entry.animation], pixelScene(entry));
     else pixelDisplay?.stop();
     if (entry.kind === "ascii") {
         art.textContent = entry.art;
@@ -305,16 +310,14 @@ async function next() {
     show(entry);
 }
 
-// Show a picture from the history again, switching animal and mode if needed (the kind is the mode).
-// Pixel scenes have no saying, so they keep the current animal
+// Show a picture from the history again, switching animal and mode if needed (the kind is the mode)
 function restore(entry) {
     ++showCount;
-    const name = entry.kind === "pixel" ? currentAnimal() : entry.animal;
-    if (name === currentAnimal() && entry.kind === currentMode()) {
+    if (entry.animal === currentAnimal() && entry.kind === currentMode()) {
         show(entry);
     } else {
         pendingEntry = entry;
-        location.hash = hashFor(name, entry.kind); // hashchange shows pendingEntry
+        location.hash = hashFor(entry.animal, entry.kind); // hashchange shows pendingEntry
     }
 }
 
@@ -390,7 +393,7 @@ function historyItem(entry) {
         preview.loading = "lazy";
     } else if (entry.kind === "pixel") {
         preview = document.createElement("canvas"); // the scene a few seconds in
-        PixelDisplay.snapshot(preview, pixelAnimations[entry.animation], entry.seed);
+        PixelDisplay.snapshot(preview, pixelAnimations[entry.animation], pixelScene(entry));
     } else {
         preview = document.createElement("pre");
         preview.textContent = entry.art;

@@ -1,14 +1,15 @@
 // Pixel animation "Stadt bei Nacht": a skyline scrolls by in two layers (the far one slower), windows switch
-// on and off, stars twinkle, an antenna blinks, now and then a shooting star crosses the sky, and a cat walks
-// over the roofs, jumping from one to the next. The seed decides skyline, stars and the cat's color.
-// To add an animation: a file like this one, registering PIXEL_ANIMATIONS.<name> = { name, create(frame, seed) },
+// on and off, stars twinkle, an antenna blinks, now and then a shooting star crosses the sky, and the selected
+// animal walks over the roofs, jumping from one to the next. The seed decides skyline, stars and the animal's colors.
+// To add an animation: a file like this one, registering PIXEL_ANIMATIONS.<name> = { name, create(frame, {seed, sprite}) },
 // where create returns a function (seconds) => draws one frame; plus a <script> in index.html before app.js.
+// sprite is the selected animal's pixel figure (`pixel` in animals/<name>/animal.js).
 // The drawing has to depend on seed and seconds only, so the history preview can draw any moment.
 globalThis.PIXEL_ANIMATIONS ??= {};
 
 PIXEL_ANIMATIONS.city = {
     name: "Stadt bei Nacht",
-    create(frame, seed) {
+    create(frame, {seed, sprite}) {
         const {width: W, height: H} = frame;
         const random = (...numbers) => PixelDisplay.hash(seed, ...numbers);
 
@@ -24,7 +25,7 @@ PIXEL_ANIMATIONS.city = {
             {seed: 1, speed: 1.2, colors: [[48, 22, 80], [40, 18, 68]], minWidth: 3, minHeight: 6, maxHeight: 10, windows: false, buildings: [], end: 0},
             {seed: 2, speed: 3.5, colors: [[20, 17, 34], [30, 25, 48]], minWidth: 4, minHeight: 3, maxHeight: 9, windows: true, buildings: [], end: 0},
         ];
-        const roofs = layers[1]; // the cat walks on the near layer
+        const roofs = layers[1]; // the animal walks on the near layer
 
         const stars = Array.from({length: 16}, (_, i) => ({
             x: Math.floor(random(7, i) * W),
@@ -33,19 +34,11 @@ PIXEL_ANIMATIONS.city = {
             phase: random(10, i) * 7,
         }));
 
-        // The cat, facing right: "#" fur, "e" eye. It stays at the same place on the bar while the roofs move
-        // under it, so it walks to the right. Two tail positions, two steps and the legs for jumping
-        const CAT_X = 12;
-        const CAT_WIDTH = 10;
-        const CAT_HEAD = [
-            ["#......#.#", ".#.....#e#"],
-            [".#.....#.#", ".#.....#e#"],
-        ];
-        const CAT_BODY = ["..#######.", "..######.."];
-        const CAT_LEGS = {steps: ["..#.#.#.#.", "...#...#.."], jump: [".#......#."]};
-        const CAT_FURS = [[255, 140, 40], [170, 170, 185], [255, 215, 160], [240, 240, 240]];
-        const cat = {"#": CAT_FURS[Math.floor(random(20) * CAT_FURS.length)], e: [120, 255, 80]};
-        const CAT_OUTLINE = [0, 0, 0];
+        // The animal stays at the same place on the bar while the roofs move under it, so it walks to the right.
+        // Its colors: one of the sprite's color sets, picked by the seed
+        const ANIMAL_X = 12;
+        const animalWidth = Math.max(...[...sprite.top.flat(), ...sprite.body].map(row => row.length));
+        const animalColors = sprite.colors[Math.floor(random(20) * sprite.colors.length)];
         const JUMP = 2; // a jump starts this many LEDs before the edge of a roof and ends as far behind it
 
         // Buildings are made up as they scroll in and dropped once they are gone
@@ -131,10 +124,10 @@ PIXEL_ANIMATIONS.city = {
             }
         }
 
-        // How high the cat's paws are (in LEDs above the bottom) when its middle is at x on the roofs, and whether
+        // How high the animal's paws are (in LEDs above the bottom) when its middle is at x on the roofs, and whether
         // it is in the air. Near the edge between two roofs it jumps: a curve from one roof to the other, higher
         // than both; on even roofs without a gap it just walks on
-        function catHeight(x) {
+        function pawHeight(x) {
             const buildings = roofs.buildings;
             const k = buildings.findLastIndex(b => b.x <= x);
             for (const [a, b] of [[buildings[k - 1], buildings[k]], [buildings[k], buildings[k + 1]]]) {
@@ -148,21 +141,13 @@ PIXEL_ANIMATIONS.city = {
             return {height: buildings[k]?.h ?? 0, jumping: false};
         }
 
-        function drawCat(t) {
-            const {height, jumping} = catHeight(t * roofs.speed + CAT_X + CAT_WIDTH / 2);
-            const top = Math.max(0, Math.round(H - height) - 5); // high jumps stay on the bar
-            const legs = jumping ? CAT_LEGS.jump[0] : CAT_LEGS.steps[Math.floor(t * 6) % 2];
-            const head = CAT_HEAD[Math.floor(t * 1.5) % 2];
-            const rows = [...head, ...CAT_BODY, legs];
-            // a dark outline first (LEDs off), so the cat stands out from lit windows and the stars
-            rows.forEach((row, y) => [...row].forEach((character, x) => {
-                if (character === ".") return;
-                for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-                    const neighbour = rows[y + dy]?.[x + dx] ?? ".";
-                    if (!cat[neighbour]) frame.set(CAT_X + x + dx, top + y + dy, CAT_OUTLINE);
-                }
-            }));
-            frame.sprite(CAT_X, top, rows, cat);
+        // Upper rows (two versions, e.g. a wagging tail), body, then legs: two steps or stretched for a jump
+        function drawAnimal(t) {
+            const {height, jumping} = pawHeight(t * roofs.speed + ANIMAL_X + animalWidth / 2);
+            const legs = jumping ? sprite.jump : sprite.steps[Math.floor(t * 6) % 2];
+            const rows = [...sprite.top[Math.floor(t * 1.5) % sprite.top.length], ...sprite.body, legs];
+            const top = Math.max(0, Math.round(H - height) - rows.length); // high jumps stay on the bar
+            frame.figure(ANIMAL_X, top, rows, animalColors);
         }
 
         return t => {
@@ -171,7 +156,7 @@ PIXEL_ANIMATIONS.city = {
             drawMoon();
             drawShootingStar(t);
             for (const layer of layers) drawLayer(layer, t);
-            drawCat(t);
+            drawAnimal(t);
         };
     },
 };

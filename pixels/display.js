@@ -1,7 +1,7 @@
 // The LED bar of the pixel mode: a 52 x 16 matrix like the Ulanzi TC002 Pixbar, drawn on a <canvas>.
 // Animations register themselves in PIXEL_ANIMATIONS (see pixels/city.js); app.js starts and stops them.
-// Every run gets a seed: the same animation with the same seed shows the same scene, so the history only keeps
-// { animation, seed } and draws its preview from that (PixelDisplay.snapshot).
+// Every run gets a seed and the selected animal's sprite: the same animation with the same seed and animal shows the
+// same scene, so the history only keeps { animation, seed, animal } and draws its preview from that (PixelDisplay.snapshot).
 globalThis.PIXEL_ANIMATIONS ??= {};
 
 class PixelDisplay {
@@ -17,7 +17,7 @@ class PixelDisplay {
     #buffer = new OffscreenCanvas(PixelDisplay.WIDTH, PixelDisplay.HEIGHT); // the frame scaled up and blurred: the glow
     #frame = PixelDisplay.#createFrame(this.#pixels);
     #animation;  // the registered animation object
-    #seed;
+    #scene;      // { seed, sprite }
     #draw;       // its drawing function for this run, from animation.create()
     #raf;
     #startedAt;
@@ -27,13 +27,14 @@ class PixelDisplay {
         this.#canvas = canvas;
     }
 
-    // Plays the animation with the seed; the same scene keeps running instead of starting over
-    start(animation, seed) {
-        if (animation === this.#animation && seed === this.#seed && this.#raf) return;
+    // Plays the animation as scene { seed, sprite }; the same scene keeps running instead of starting over
+    start(animation, scene) {
+        const same = this.#raf && animation === this.#animation && scene.seed === this.#scene.seed && scene.sprite === this.#scene.sprite;
+        if (same) return;
         this.stop();
         this.#animation = animation;
-        this.#seed = seed;
-        this.#draw = animation.create(this.#frame, seed);
+        this.#scene = scene;
+        this.#draw = animation.create(this.#frame, scene);
         this.#canvas.setAttribute("aria-label", animation.name);
         this.#startedAt = performance.now();
         this.#raf = requestAnimationFrame(this.#tick);
@@ -46,10 +47,10 @@ class PixelDisplay {
     }
 
     // One still frame of the animation on the canvas (history previews): LEDs of `cell` canvas pixels, no glow
-    static snapshot(canvas, animation, seed, cell = 4) {
+    static snapshot(canvas, animation, scene, cell = 4) {
         const pixels = new ImageData(PixelDisplay.WIDTH, PixelDisplay.HEIGHT);
         const frame = PixelDisplay.#createFrame(pixels);
-        animation.create(frame, seed)(PixelDisplay.PREVIEW_SECONDS);
+        animation.create(frame, scene)(PixelDisplay.PREVIEW_SECONDS);
         canvas.width = PixelDisplay.WIDTH * cell;
         canvas.height = PixelDisplay.HEIGHT * cell;
         PixelDisplay.#paintLeds(canvas, pixels);
@@ -146,6 +147,16 @@ class PixelDisplay {
                 rows.forEach((row, y) => [...row].forEach((character, x) => {
                     if (colors[character]) this.set(left + x, top + y, colors[character]);
                 }));
+            },
+            // a sprite with a dark outline around it (LEDs off), so it stands out from busy backgrounds
+            figure(left, top, rows, colors, outline = [0, 0, 0]) {
+                rows.forEach((row, y) => [...row].forEach((character, x) => {
+                    if (!colors[character]) return;
+                    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                        if (!colors[rows[y + dy]?.[x + dx] ?? "."]) this.set(left + x + dx, top + y + dy, outline);
+                    }
+                }));
+                this.sprite(left, top, rows, colors);
             },
             clear() {
                 data.fill(0);
