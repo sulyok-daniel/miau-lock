@@ -102,6 +102,12 @@ const resetSettingsButton = $("#reset-settings");
 const resetHighscoreButton = $("#reset-highscore");
 const resetHistoryButton = $("#reset-history");
 const animalMenu = $("#animals");
+const pixelButton = $("#pixel-mode"); // not "#pixel": an element with the id of the URL hash would get the focus
+const pixelBar = $(".pixelbar");
+
+// Pixel mode: the LED bar (pixels/display.js) and its animations (pixels/*.js)
+const pixelAnimations = globalThis.PIXEL_ANIMATIONS ?? {};
+const pixelDisplay = globalThis.PixelDisplay && new PixelDisplay($(".pixelbar canvas"));
 const openAnimalsButton = $("#open-animals");
 
 // The registered animals (animals/*/animal.js); the default is always the cat
@@ -117,6 +123,7 @@ let reloadTimeout;
 let showCount = 0;           // detects outdated cataas answers after a quick second click
 
 // Shown pictures, newest first: { kind: "photo", animal, src, thumb?, saying } or { kind: "ascii", animal, art, saying }
+// or { kind: "pixel", animal, animation, seed, saying: "" } (pixel scenes have no saying; animation and seed make the scene)
 let shownEntries = [];
 let currentEntry;
 let pendingEntry;            // shown after a mode switch instead of a new random cat
@@ -125,12 +132,14 @@ const startedAt = Date.now();
 let highscoreAtStart = 0;    // what had to be beaten when this page was opened
 let highscoreAnnounced = false;
 
-// Animal and mode live in the URL hash: "<animal>", "<animal>-ascii" or "ascii"; the default animal may be left out
-// (the start URL may also carry ?animal=<name>, see restoreSettings)
+// Animal and mode live in the URL hash: "<animal>", "<animal>-<mode>" or "<mode>", mode being ascii or pixel;
+// the default animal and the photo mode may be left out (the start URL may also carry ?animal=<name>, see restoreSettings)
+const MODES = ["photo", "ascii", "pixel"];
 const hashParts = () => location.hash.slice(1).split("-");
-const isAscii = () => hashParts().includes("ascii");
+const currentMode = () => MODES.find(mode => hashParts().includes(mode)) ?? "photo";
+const isAscii = () => currentMode() === "ascii";
 const currentAnimal = () => hashParts().find(part => animals[part]) ?? DEFAULT_ANIMAL;
-const hashFor = (name, ascii) => [name !== DEFAULT_ANIMAL && name, ascii && "ascii"].filter(Boolean).join("-");
+const hashFor = (name, mode) => [name !== DEFAULT_ANIMAL && name, mode !== "photo" && mode].filter(Boolean).join("-");
 const animal = () => animals[currentAnimal()];
 
 // ---------------------------------------------------------------------------
@@ -259,6 +268,9 @@ function startSway() {
 
 async function newEntry() {
     const name = currentAnimal();
+    if (currentMode() === "pixel") {
+        return {kind: "pixel", animal: name, animation: pick(Object.keys(pixelAnimations)), seed: Math.floor(Math.random() * 2 ** 31), saying: ""};
+    }
     const saying = randomSaying();
     if (isAscii()) return {kind: "ascii", animal: name, art: sideBySide(pickDistinct(texts[name].arts, pick([1, 2, 2, 3]))), saying};
     return {kind: "photo", animal: name, saying, ...await animal().randomPhoto()};
@@ -270,11 +282,14 @@ function show(entry) {
     document.body.classList.toggle("comic", /comic sans/i.test(entry.saying));
     // the saying leans to the left or to the right, differently for every cat
     saying.parentElement.style.setProperty("--tilt", `${randomSigned(1.5, 2.5)}deg`);
+    if (entry.kind === "pixel") pixelDisplay.start(pixelAnimations[entry.animation], entry.seed);
+    else pixelDisplay?.stop();
     if (entry.kind === "ascii") {
         art.textContent = entry.art;
         setSaying(toAscii(entry.saying));
     } else {
-        // no image (photo service unavailable): the last photo stays, only the saying changes
+        // no image (photo service unavailable, or pixel mode): the last photo stays, only the saying changes
+        // (pixel mode: style.css hides the saying, which is empty there)
         if (entry.src) img.src = entry.src;
         setSaying(entry.saying);
     }
@@ -286,19 +301,20 @@ async function next() {
     const count = ++showCount;
     const entry = await newEntry();
     if (count !== showCount) return; // a newer click, mode switch or history pick took over meanwhile
-    if (!entry.transient && (entry.kind === "ascii" || entry.src)) addToHistory(entry);
+    if (!entry.transient && (entry.kind !== "photo" || entry.src)) addToHistory(entry);
     show(entry);
 }
 
-// Show a picture from the history again, switching animal and photos/ASCII if needed
+// Show a picture from the history again, switching animal and mode if needed (the kind is the mode).
+// Pixel scenes have no saying, so they keep the current animal
 function restore(entry) {
     ++showCount;
-    const ascii = entry.kind === "ascii";
-    if (entry.animal === currentAnimal() && ascii === isAscii()) {
+    const name = entry.kind === "pixel" ? currentAnimal() : entry.animal;
+    if (name === currentAnimal() && entry.kind === currentMode()) {
         show(entry);
     } else {
         pendingEntry = entry;
-        location.hash = hashFor(entry.animal, ascii); // hashchange shows pendingEntry
+        location.hash = hashFor(name, entry.kind); // hashchange shows pendingEntry
     }
 }
 
@@ -326,9 +342,13 @@ function applyAnimal() {
 
 function applyMode() {
     document.body.classList.toggle("ascii", isAscii());
+    document.body.classList.toggle("pixel", currentMode() === "pixel");
+    pixelButton.setAttribute("aria-pressed", currentMode() === "pixel");
+    pixelButton.title = currentMode() === "pixel" ? "Neue Pixel-Animation" : "Pixel-Animationen";
+    pixelButton.setAttribute("aria-label", pixelButton.title);
     document.body.dataset.animal = currentAnimal(); // for animal specific styling in style.css
     applyAnimal();
-    modeButton.title = isAscii() ? "Mit Bildern" : animal().ui.toAscii;
+    modeButton.title = currentMode() === "photo" ? animal().ui.toAscii : "Mit Bildern";
     modeButton.setAttribute("aria-label", modeButton.title);
     saveSettings();
     const entry = pendingEntry;
@@ -350,7 +370,7 @@ function loadHistory() {
     if (!Array.isArray(shownEntries)) shownEntries = [];
     // entries from before the animals were configurable have no animal (cats) and a cataas id (or, dogs, a url) instead of a src
     shownEntries = shownEntries.map(entry => ({animal: "cat", ...(entry.url && {src: entry.url}), ...(entry.id && animals.cat?.legacyPhoto(entry.id)), ...entry}))
-        .filter(entry => animals[entry.animal]);
+        .filter(entry => animals[entry.animal] && (entry.kind !== "pixel" || pixelAnimations[entry.animation]));
 }
 
 function addToHistory(entry) {
@@ -368,13 +388,18 @@ function historyItem(entry) {
         preview.src = entry.thumb ?? entry.src; // without a thumbnail the full image, scaled down by style.css
         preview.alt = "";
         preview.loading = "lazy";
+    } else if (entry.kind === "pixel") {
+        preview = document.createElement("canvas"); // the scene a few seconds in
+        PixelDisplay.snapshot(preview, pixelAnimations[entry.animation], entry.seed);
     } else {
         preview = document.createElement("pre");
         preview.textContent = entry.art;
     }
     const button = document.createElement("button");
     button.type = "button";
-    button.title = entry.kind === "ascii" ? toAscii(entry.saying) : entry.saying; // the saying shows on hover
+    // the saying shows on hover; pixel scenes have the animation's name instead
+    button.title = entry.kind === "pixel" ? pixelAnimations[entry.animation].name
+        : entry.kind === "ascii" ? toAscii(entry.saying) : entry.saying;
     button.setAttribute("aria-label", button.title);
     if (entry === currentEntry) button.setAttribute("aria-current", "true");
     button.append(preview);
@@ -460,7 +485,7 @@ function applyTheme() {
 
 function saveSettings() {
     const settings = {
-        ascii: isAscii(), animal: currentAnimal(), effects: effectsToggle.checked, autoReload: autoReload.checked, seconds: seconds.value,
+        mode: currentMode(), animal: currentAnimal(), effects: effectsToggle.checked, autoReload: autoReload.checked, seconds: seconds.value,
         dark: darkMode.checked, inverted: inverted.checked,
     };
     try {
@@ -476,6 +501,8 @@ function restoreSettings() {
     } catch { /* unreadable: use defaults */
     }
     setEffects(settings.effects === true);
+    // settings from before the pixel mode have ascii: true/false instead of a mode
+    const savedMode = MODES.includes(settings.mode) ? settings.mode : settings.ascii ? "ascii" : "photo";
     darkMode.checked = settings.dark !== false;      // default: on
     inverted.checked = settings.inverted !== false;  // default: on
     applyTheme();
@@ -486,12 +513,12 @@ function restoreSettings() {
     const queryAnimal = url.searchParams.get("animal")?.toLowerCase();
     if (animals[queryAnimal]) {
         // taken over once into the hash (which the animal select and mode button use), then dropped from the URL
-        const ascii = location.hash ? isAscii() : settings.ascii;
+        const mode = location.hash ? currentMode() : savedMode;
         url.searchParams.delete("animal");
-        url.hash = hashFor(queryAnimal, ascii);
+        url.hash = hashFor(queryAnimal, mode);
         history.replaceState(null, "", url);
     } else {
-        const hash = hashFor(animals[settings.animal] ? settings.animal : DEFAULT_ANIMAL, settings.ascii);
+        const hash = hashFor(animals[settings.animal] ? settings.animal : DEFAULT_ANIMAL, savedMode);
         if (hash && !location.hash) history.replaceState(null, "", `#${hash}`);
     }
 }
@@ -500,9 +527,16 @@ function restoreSettings() {
 // Events
 // ---------------------------------------------------------------------------
 
-// Animal and mode (photos / ASCII) live in the URL hash
+// Animal and mode (photos / ASCII / pixel) live in the URL hash. The mode button switches photos to ASCII,
+// and ASCII or pixel back to photos
 modeButton.onclick = () => {
-    location.hash = hashFor(currentAnimal(), !isAscii());
+    location.hash = hashFor(currentAnimal(), currentMode() === "photo" ? "ascii" : "photo");
+};
+// Pixel button: switches to pixel mode, and once there shows a new scene; hidden if no animation is loaded
+pixelButton.hidden = !pixelDisplay || !Object.keys(pixelAnimations).length;
+pixelButton.onclick = () => {
+    if (currentMode() === "pixel") next();
+    else location.hash = hashFor(currentAnimal(), "pixel");
 };
 // Animal menu: a popover under the paw button, one button per animal; picking one closes it
 animalMenu.replaceChildren(...Object.entries(animals).map(([name, {emoji, plural}]) => {
@@ -512,7 +546,7 @@ animalMenu.replaceChildren(...Object.entries(animals).map(([name, {emoji, plural
     button.textContent = `${emoji} ${plural}`;
     button.onclick = () => {
         animalMenu.hidePopover();
-        if (name !== currentAnimal()) location.hash = hashFor(name, isAscii());
+        if (name !== currentAnimal()) location.hash = hashFor(name, currentMode());
     };
     return button;
 }));
@@ -619,10 +653,10 @@ for (const drawer of [configDrawer, historyDrawer]) {
     };
 }
 
-// Click on the photo (or on the ASCII cats), Space or Enter: next cat and saying. Keys don't count inside
+// Click on the photo (or on the ASCII cats or the LED bar), Space or Enter: next cat and saying. Keys don't count inside
 // the header or a drawer, and nothing counts in fullscreen (there only auto-reload changes the picture)
 const manualNextAllowed = target => !document.fullscreenElement && !target.closest("header, dialog");
-photo.onclick = art.onclick = e => {
+photo.onclick = art.onclick = pixelBar.onclick = e => {
     if (manualNextAllowed(e.target)) next();
 };
 document.onkeydown = e => {

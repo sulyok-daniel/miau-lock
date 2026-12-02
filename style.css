@@ -122,7 +122,7 @@ body {
     }
 
     /* Photos keep their own aspect ratio; the gaps are filled with a blurred, dimmed copy of the photo */
-    &:not(.ascii)::before {
+    &:not(.ascii, .pixel)::before {
         content: "";
         position: fixed;
         inset: -3rem;
@@ -176,6 +176,15 @@ body {
     }
 
     &:not(.ascii) main pre {
+        display: none;
+    }
+
+    /* Pixel mode: the LED bar instead of the photo, and no saying; the timer looks as with photos */
+    &.pixel :is(.photo, main p) {
+        display: none;
+    }
+
+    &:not(.pixel) .pixelbar {
         display: none;
     }
 }
@@ -240,6 +249,38 @@ main pre {
 
     &[src^="data:"] {
         visibility: hidden;
+    }
+}
+
+/* LED bar (pixel mode): a dark device with rounded corners, like the Ulanzi TC002, in the middle of the page. It stays dark in light mode too, it is a device. pixels/display.js draws the LEDs on the canvas */
+.pixelbar {
+    cursor: pointer; /* a click shows the next animation and saying */
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    width: min(90vw, 150vh);
+    padding: clamp(.6rem, 1.6vw, 1.4rem);
+    background: linear-gradient(#1d1d23, #0b0b0f);
+    border-radius: clamp(.8rem, 2vw, 1.6rem);
+    box-shadow: 0 1.5rem 3rem rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .08);
+    transition: box-shadow .8s ease-in-out;
+
+    canvas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 52 / 16;
+        background: #050507;
+        border-radius: .3rem;
+    }
+
+    /* hover with effects: the accent glow, as on the photo */
+    body:not(.calm) &:hover {
+        box-shadow: 0 0 4rem .5rem color-mix(in srgb, var(--color-highlight) 55%, transparent);
+    }
+
+    body.calm &:hover {
+        outline: .2rem solid var(--color-highlight);
     }
 }
 
@@ -551,6 +592,13 @@ body:not(.ascii) #timer time {
             background: var(--color-text);
             color: var(--color-page);
         }
+    }
+
+    /* the active mode (pixel mode) sits on the accent color, like the highlighted words; hover still inverts */
+    button[aria-pressed="true"]:not(:hover, :focus-visible) {
+        opacity: 1;
+        background: var(--color-highlight);
+        color: #fff;
     }
 
     /* icons are drawn in the text color, so they match whatever the emoji font would do */
@@ -910,10 +958,18 @@ button, input {
         }
     }
 
-    img, pre {
+    img, pre, canvas {
         width: 100%;
         height: 100%;
         margin: 0;
+    }
+
+    /* pixel scene: cut to the square around the cat, on the dark of the LED bar */
+    canvas {
+        display: block;
+        object-fit: cover;
+        object-position: 30% 50%;
+        background: #050507;
     }
 
     img {
@@ -956,7 +1012,8 @@ body.calm {
 }
 
 /* Button labels live in the HTML; state decides which one shows */
-.ascii .to-ascii, body:not(.ascii) .to-images,
+/* the mode button leads back to the photos from ASCII and pixel mode */
+:is(.ascii, .pixel) .to-ascii, body:not(.ascii, .pixel) .to-images,
 :root:fullscreen .enter, :root:not(:fullscreen) .exit {
     display: none;
 }

@@ -10,7 +10,8 @@ the screen has been unlocked, along with random animal photos and cheeky sayings
 - Timer "Bildschirm entsperrt seit" with a highscore for the longest unlocked time
 - Random photos of cats (default), dogs or capybaras, each with a saying; click, Space or Enter shows the next one
 - ASCII mode: animals drawn with text characters instead of photos
-- History of the last 50 pictures; a click shows one again
+- Pixel mode: pixel art animations on an LED bar (52 x 16, like the Ulanzi TC002 Pixbar), without sayings
+- History of the last 50 pictures and pixel scenes; a click shows one again
 - Settings: fullscreen, effects, dark mode, inverted colors, auto-reload
 - Settings, highscore and history are kept in the browser (`localStorage`)
 
@@ -22,6 +23,7 @@ the screen has been unlocked, along with random animal photos and cheeky sayings
 | `…/miau-lock/?animal=dog` | dog photos (also `cat`, `capybara`) |
 | `…/miau-lock/#dog-ascii` | dogs in ASCII mode |
 | `…/miau-lock/#ascii` | cats in ASCII mode |
+| `…/miau-lock/#pixel` | pixel animations |
 
 ## How it works
 
@@ -73,6 +75,15 @@ A static page: no build step, no server of its own. The photos come from public 
 │  │                                                                     │  │
 │  └─────────────────────────────────────────────────────────────────────┘  │
 │                                                                           │
+│  ┌─ pixels/ ───────────────────────────────────────────────────────────┐  │
+│  │                                                                     │  │
+│  │  ┌───────────────────────────┐   ┌───────────────────────────────┐  │  │
+│  │  │ display.js                │   │ city.js (one file per         │  │  │
+│  │  │ the LED bar on a <canvas> │   │ animation): city with a cat   │  │  │
+│  │  └───────────────────────────┘   └───────────────────────────────┘  │  │
+│  │                                                                     │  │
+│  └─────────────────────────────────────────────────────────────────────┘  │
+│                                                                           │
 │  ┌─ .github/workflows/pages.yml ───────────────────────────────────────┐  │
 │  │ deploys to GitHub Pages and stamps the version into the page        │  │
 │  └─────────────────────────────────────────────────────────────────────┘  │
@@ -95,6 +106,18 @@ Open `index.html` in a browser. No server or install is needed. The settings dra
 4. Add `<script src="animals/<name>/animal.js"></script>` to `index.html`, before `app.js`.
 
 The new animal then shows up in the paw menu.
+
+## Add a pixel animation
+
+1. Copy `pixels/city.js` to `pixels/<name>.js`.
+2. Register it as `PIXEL_ANIMATIONS.<name> = { name, create(frame, seed) }`. `create` returns a function that gets
+   the seconds since the start and draws one frame with `frame.set(x, y, [r, g, b])` (x 0..51, y 0..15) or
+   `frame.sprite(...)`.
+3. Make the scene depend on the seed and the seconds only (random values via `PixelDisplay.hash(seed, ...)`): the
+   history keeps just animation and seed, and draws its preview from them.
+4. Add `<script src="pixels/<name>.js"></script>` to `index.html`, before `app.js`.
+
+A click on the LED bar starts a new scene: a random animation with a new seed.
 
 ## Deployment
 
